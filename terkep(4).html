@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>🎄 Karácsonyi térkép</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  html, body { margin:0; height:100%; overflow:hidden; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+  #map { position:absolute; inset:0; }
+  #info {
+    position:absolute; z-index:1000; left:8px; right:8px;
+    top:calc(env(safe-area-inset-top,0px) + 40px);
+    background:linear-gradient(180deg,#fffaf0,#fff1dc); border:3px solid #b3202a; outline:2px solid #d4af37; outline-offset:-7px;
+    border-radius:16px; padding:12px 14px;
+    box-shadow:0 4px 14px rgba(0,0,0,.4); display:flex; align-items:center; gap:12px;
+    max-width:520px; margin:0 auto;
+  }
+  #num { flex:none; width:48px; height:48px; border-radius:50%; background:#1f8a3c; color:#fff; border:3px solid #d4af37;
+    font-weight:700; font-size:20px; display:flex; align-items:center; justify-content:center; }
+  #txt { flex:1; min-width:0; }
+  #date, #addr { color:#7a1017; font-weight:700; font-size:15px; line-height:1.25; overflow-wrap:anywhere; }
+  #date { font-size:15px; line-height:1.25; color:#b3202a; }
+  #fb { margin-top:8px; font-size:12px; color:#333; line-height:1.35; }
+  #fb button { margin:6px 6px 0 0; border:2px solid #d4af37; background:#1f8a3c; color:#fff; font-size:13px; font-weight:600; padding:8px 10px; border-radius:8px; touch-action:manipulation; }
+  #meta { font-size:12px; color:#555; margin-top:2px; }
+  #go { flex:none; border:2px solid #d4af37; background:#b3202a; color:#fff; font-size:14px; font-weight:600;
+    padding:12px 14px; border-radius:10px; touch-action:manipulation; }
+  [hidden] { display:none !important; }
+  #gift { flex:none; width:46px; height:54px; animation:sway 3s ease-in-out infinite; transform-origin:50% 100%; filter:drop-shadow(0 2px 3px rgba(0,0,0,.35)); }
+  @keyframes sway { 0%,100%{transform:rotate(-4deg)} 50%{transform:rotate(4deg)} }
+  #go:disabled { background:#b99; }
+  .pt { background:#1f8a3c; color:#fff; border:2px solid #d4af37; border-radius:50%;
+    display:flex; align-items:center; justify-content:center; font-weight:700; font-size:13px;
+    box-shadow:0 1px 4px rgba(0,0,0,.5); }
+  .star { position:relative; width:56px; height:56px; filter:drop-shadow(0 2px 3px rgba(0,0,0,.5)); }
+  .star svg { width:100%; height:100%; }
+  .star span { position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    color:#7a1017; font-weight:800; font-size:15px; padding-top:3px; }
+  .me { width:16px; height:16px; background:#d4af37; border:3px solid #fff; border-radius:50%;
+    box-shadow:0 0 0 3px rgba(179,32,42,.6); }
+  /* --- Karácsonyi réteg --- */
+  .xmas { position:absolute; z-index:900; pointer-events:none; }
+  #frame { inset:0; border:7px solid; border-image:repeating-linear-gradient(45deg,#b3202a 0 12px,#fff 12px 24px) 7;
+    box-shadow:inset 0 0 22px rgba(179,32,42,.45); }
+  #lights { left:0; right:0; top:env(safe-area-inset-top,0px); height:34px; display:flex; justify-content:space-around; padding:0 4px; z-index:1100; }
+  #lights::before { content:""; position:absolute; left:0; right:0; top:3px; height:2px; background:#1c3d1c; }
+  .bulb { position:relative; top:5px; width:11px; height:17px; border-radius:50% 50% 55% 55%; animation:tw 1.6s infinite ease-in-out; }
+  .bulb::before { content:""; position:absolute; left:2px; top:-5px; width:7px; height:6px; background:#333; border-radius:2px; }
+  @keyframes tw { 0%,100%{opacity:1; filter:brightness(1.3)} 50%{opacity:.35; filter:brightness(.7)} }
+  #holly { left:6px; bottom:calc(env(safe-area-inset-bottom,0px) + 6px); width:130px; z-index:1000; filter:drop-shadow(0 2px 3px rgba(0,0,0,.5)); }
+  #holly2 { right:6px; top:calc(env(safe-area-inset-top,0px) + 118px); width:90px; z-index:1000; transform:scaleX(-1); filter:drop-shadow(0 2px 3px rgba(0,0,0,.5)); }
+  #deco { right:64px; bottom:calc(env(safe-area-inset-bottom,0px) + 8px); font-size:30px; z-index:1000; letter-spacing:4px; }
+  #snow { inset:0; width:100%; height:100%; z-index:1050; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="frame" class="xmas"></div>
+<div id="lights" class="xmas"></div>
+<div id="holly" class="xmas"><svg viewBox="0 0 130 90"><g><path d="M10 80C25 40 60 30 70 55C50 55 30 62 10 80Z" fill="#1f8a3c" stroke="#0f5a24" stroke-width="2"/><path d="M45 85C55 50 90 35 118 60C95 58 70 66 45 85Z" fill="#2aa24b" stroke="#0f5a24" stroke-width="2"/><path d="M20 60C30 30 55 15 80 28C60 30 40 40 20 60Z" fill="#26953f" stroke="#0f5a24" stroke-width="2"/><circle cx="62" cy="58" r="8" fill="#c8102e"/><circle cx="76" cy="64" r="8" fill="#e0213d"/><circle cx="68" cy="72" r="8" fill="#c8102e"/><circle cx="59" cy="55" r="2.5" fill="#fff" opacity=".7"/></g></svg></div>
+<div id="holly2" class="xmas"><svg viewBox="0 0 130 90"><g><path d="M10 80C25 40 60 30 70 55C50 55 30 62 10 80Z" fill="#1f8a3c" stroke="#0f5a24" stroke-width="2"/><path d="M45 85C55 50 90 35 118 60C95 58 70 66 45 85Z" fill="#2aa24b" stroke="#0f5a24" stroke-width="2"/><path d="M20 60C30 30 55 15 80 28C60 30 40 40 20 60Z" fill="#26953f" stroke="#0f5a24" stroke-width="2"/><circle cx="62" cy="58" r="8" fill="#c8102e"/><circle cx="76" cy="64" r="8" fill="#e0213d"/><circle cx="68" cy="72" r="8" fill="#c8102e"/><circle cx="59" cy="55" r="2.5" fill="#fff" opacity=".7"/></g></svg></div>
+<div id="deco" class="xmas">🎄🎁⛄</div>
+<canvas id="snow" class="xmas"></canvas>
+<div id="info">
+  <div id="num">–</div>
+  <div id="txt"><div id="date"></div><div id="addr">Nincs megjeleníthető pont</div><div id="meta"></div>
+    <div id="fb" hidden></div></div>
+  <button id="go" disabled>Vezess oda</button>
+  <div id="gift" hidden><svg viewBox="0 0 48 56"><path d="M24 2l3.2 6.6 7.2 1-5.2 5 1.2 7.2L24 18.4l-6.4 3.4 1.2-7.2-5.2-5 7.2-1z" fill="#d4af37" stroke="#b3202a" stroke-width="1"/><path d="M24 16L10 34h8L6 48h36L30 34h8z" fill="#1f8a3c" stroke="#0f5a24" stroke-width="1.5" stroke-linejoin="round"/><rect x="20" y="48" width="8" height="7" fill="#7a4a21"/><circle cx="20" cy="30" r="2.6" fill="#e0213d"/><circle cx="29" cy="38" r="2.6" fill="#ffd23f"/><circle cx="17" cy="43" r="2.6" fill="#3fa7ff"/><circle cx="31" cy="45" r="2.6" fill="#e0213d"/></svg></div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// ===== ADATOK: kódolt geojson (a GEOJSON_ENC cseréjével frissíthető) =====
+// "dátum": helyi idő, formátum: YYYY-MM-DDTHH:MM:SS
+// Kódolt adatok (nem titkosítás, csak az egyszerű böngészés ellen): Base64 + XOR kulcs
+const DATA_KEY = "karacsony-likocs-2026";
+function decodeData(b64){
+  const bin = atob(b64), bytes = new Uint8Array(bin.length), k = DATA_KEY;
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i) ^ k.charCodeAt(i % k.length);
+  return JSON.parse(new TextDecoder('utf-8').decode(bytes));
+}
+const GEOJSON_ENC = "EEMGGBMWTVRbawkIHxoRFm5dXF5TCBUbDg1RQ0wfSA0dHh0GAA8Ia0kUHxgCBEFJTSgcTBgcGQpBXw9VVV1bDhUAGEFJFEwNVBwMSVVBI0JbXkYUR0MRDgwBCwcXTBgMGE1ZKBwFHgQBWlNAVk9HWEBOHVtRW14+DgEQQEBZGwQAFQoWHExDVk4aEazCHg8IAR4UCKLfDEFJTSW6mxoMCBwGAA1HRFFXS1ZcQ09RC63YWRkESVVBQR0ABh8HWUxCUDdCXFRKHVZZW00eDgFJEkZPGwRQW0E1Cg8NWB4MSUNBFEhdXVdCGRhQWxhRGxcJSE5TST8MGkNGEh4UCA4dEwcaAQ8NSB9LUTRSRAMEBwEGU1deVVRdWF5OHFteNhJPUV1AX0JTGRUbBBBRVRVbXhaqygJBSR8eElH1xgxQW0EjCh0NREyq0RtDQhQcEh4UD6LTFRYeTVRbH1xbXUJSQQACAmYHWFtBUVlDX0wEUEASSRsaA0gQChBwDgAGFBEWTUJbSgkGBgoXAVQQCkkUHxgCBEFJTT4WRAIdSUNBEEJdQlZfBQAGBBBRVTVIGkJfXFtQQxQeBAUYXFBHVltFMhNVDxwbBB8GAVlbVUEUURpQEhmwzgNbF19FSQyg3kAQChBlEQgGFRoSTxsNTg1JWV5NUQEQVPGXHxQfQ1lRXV5LG0FYWUJTQHkDAwgFW1tCUUEOEkICDxgQGwpBSQ90VVNCHhMXQ09RCAsWQAkdGRZBSVYQREtGDkNIQzMcBgAND0BLCAAMAUlbXlNCDhJQWzhCWEBPGl9aUltPRxocBwMHW1NHPB5fTR4LQhwMGRsKFl4QCkkUGBuxwA5RVVpVDw+qxgJBSQ9g84FbCghSFBcQDk5NHUJLR00HsIxGRV8UUUNAUVFFQl9LAFxdP15QSR4CCgIGSRwPTRhRGxcJSE5TSSkGEllHQlcUR0MVBAweChoLVE5TEE0XCl1XEggUOw4bDxdRQ0waQgMbDwYNEllXQxAMMFBFT1VEWV1LHEBdXEFUQh8FCQVrFk1QEREcHwsLWQUMGE1ZCA9BSvGXBkNIVE9RDK3UQE5TSSoQCVlXQlVTH6TjQRYHDA9ZHw5GWUFBXw9W85NCHgxQW0FBX1xPAF1bRl9WJxwBCgEGUVFCQx4OQxVbWRUZDk1ZUWtXUUZDGQRQTUEUCgEUSBgbEk1ZCA9GSUJTSVtQMQwaARpbAU4KBAARF0RcUUZTGENIOlJEQVhOHl5QU0NXRAMFAQMOWDwPTUEDHQEJSB4dAgoQURdJEkFMqMAfQ1lFQ0wa7sEESVVBJ0xG85NESxQGAgJTXkEYA05FSQug0llHXRAMSVNCU1VeXlxUHVo9WlxZQB0IAAIUFhxeGkEHFh4cD1ZLLQoCB1hAVRAaSQYXDg4WGxwAD1YSSRsaA0gQChBmBAgcFUFfTQ0WQh4NAgECB0hBEghtWlZcV1VKWVtVGVtHXF9aQxgKbU8aSREADhMWHRoQSB9LURRBAFfxkV8UUVZeQwCwwgNbF049qNkRsJtZEEdCCABSUFZdTUJbSa/IHxoOURcQAgIEXUxDU05DWDpIHlZaW1VTQw9PTR5NSRULEQZRVUw/SA0dHh0GUQEQV1dZBgQGExpRVRVbWRUZDk1ZUX1dWVxCSU1QAgwcHQoQQw0dDhxBSXYDBxwAXFBGV1pfW1lXGlxdXVY+DgEQQEBZGwQAFQoWHExDVk4aEazCHg8ICB4UCKLfDEFJTa3wRR+qwgimwlf3oRJUqN0UospdTUJbSa/IHxoOURcQAgIEXUxDU05DVzpIHlZaW1VTQw9PTR5NSRULEQZRVUw/SA0dHh0GUQEQV1dZBgQGExpRVRVbWRUZDk1ZUX1dWVxCSU1QAgwcHQoQQw0dDhxBSXYDBxwAXFVLU1pfW1lXGl1cWFZVLlAeEkJEBBEXExcaCh1bFxdLGBWg0kAQCgsaSQKxzA5RVUwqVwUdHxYCU1hGU1MWWlZcQ09RC63YWRkESVVBQR0ABh8HWUxCWDdCXFRKHVZZW00eDgFJEkZPGwRQW0E1Cg8NWB4MSUNBFEhdXVdCGRhQWxhRGxcJSE5TST8MGkNGEh4UCA4dEwcaAQ8NSB9LUTRSRAMEBwIGWFdeVVRdWF5PGVlaNhJPUV1AX0JTGRUbBBBRVRVbXhaqygJBSRwCHBBVqMwfQ1lRPBQcQxgfAgtDBllRURIARABcQ09RC63YWRkESVVBQR0ABh8HWUxDUTdCXFRKHVZZW00eDgFJEkZPGwRQW0E1Cg8NWB4MSUNBFEhdXVdCGRhQWxhRGxcJSE5TST8MGkNGEh4UCA4dEwcaAQ8NSB9LUTRSRAMEBgoDX1leVVRdWF5AFV9bNhJPUV1AX0JTGRUbBBBRVRVbXhaqygJBSRwDHBBVqMwfQ1lRO63PX6/fAE8WB05TEAcGRUNeQwewzhoMQE5TSV1TQRsfAQAbWlAmUFBJXF5DHVxLFhJPCA9GSUJTSVtQJwYSGxsLSE5FSQgGHEBXREBPSVsJQxcKHwtbF045BAYNBw8eElFZBBMWCA0SGwsKD1YyWlhNRRoHBgQCR1VFT1RCW1dIGTEUR00TAUJCVUBCAgQBQ1kITR0D7s0ESVVSQQEQU/GbBkNIQzAJBhoNVA1JHhsAEg0DAx1XRUNeQwewzhoMQE5TSV1TQRsfAQAbWlMmUFBJXF5DHVxLFhJPCA9GSUJTSVtQJwYSGxsLSE5FSQgGHEBXREBPSVsJQxcKHwtbF045BAYNBw8eElFZBBMWCA0SGwsKD1YyWlhNRRoDBAsaX1ZcVlNEV1dAcBFFSR8RHF1XQkZfDhJQWxhRHBS6jAFLUV5QXw9R859bSVtQM6DAAg8QDa/TH09SRgIAHhAaSQWxwBcGAkxDD15ZWVlOQh8fAQFiWlJIUlNJX15bUBFFEE0XCl1XEggULQQTFRYBCkxVDwsMBAIGB19LEghNSRULEQZRVUwpQgUHH01PUU5dX0BSAg8TFQYATVQiHFtHXVlbRRsEHAYBRVZDUVNAVzMEAU4ZGQATFl9GWVdFSVsJQxAJrM8UD1ZYX0NBEO6fXRAMSTWx1xGw2QVZWBgKCk9QSgMQHBBSqMAGFA5RVUxLHV5fRl5RXhwGZAMFUVJCW1NDTRMEARdLHxYTFg8IEnRTChUHEwZRQ0weSAMEDhsRCg8ISxBCEhEXQ1lRPwEQQxhLR00AHEJAVFtYChUXEkFJNF9OA1peXldWRAEGBxwBWlVFVlAuEkJbXR4GGwoRB0RXQxAMEEMBG6DSAkxDHFlFSQyg3kAQChBlEQgGFRoSTxsNTg1JWl5NUQEQVPGXHxQfQ1lRXV5LG0FYWUJSRnkDAwgFW1tCUUEOEkICDxgQGwpBSQ90VVNCHhMXQ09RCAsWQAkdGRZBSVYQREtGDkNIQzMcBgAND0BLCAAMAUlbXlNCDhJQWzhCWEBPGlxdU1tPRxocBwMGWFJGPB5fTR4LQhwMGRsKFl4QCkkUGBuxwA5RVV9PAU4KqMIOURcQZPGAGaLECkMGGw0YDVhbRU1PUUnxkUZDBkNIQ1FDXVhUHF5EWlk3Qh4IAwIMW1FQHB5fFEwNVBwMSVVBNUhTREdEDkNeQwQWAAMcWR4QSVUYUVlLQFcUUUMiDgodG0xVDw8GBB0HGkNTRFdFSVspUFRdWVlJGEBdXEFUQxoLBG9LR0MCEwwDChwNRAkaSVUYUV5I85NbSVtDVk9RDK3UQE5TSSSgxVtXU0FTGEEHFQAST19KA05FSQug0llHXRAMSVNCU1VeXlxUHFs9WlxZQB0IAAIUFhxeGkEHFh4cD1ZLLQoCB1hAVRAaSQYXDg4WGxwAD1YSSRsaA0gQChBmBAgcFUFfTQ0WQh4NAgECB0hBEghtWlZcV1VKVlxAAVheRVhTShsCA29LR0MCEwwDChwNRAkaSVUYUV5I85NbSVtDWU9RDK3UQE5TSTugxV/xhlkWHhURAENAXUBbAU4NqM4XBkAQChAEW1NETFJBQl9BeV1aUVxTSR0CEk9LRxpQFRoDCkxDDyoMChsWAUgQHBBRDg4fBBcBFkxDVk4dEh8GURcQYF1fBRVQTUEQAAELSQUHChsGAA8IawMBRVdFVVdDWUJNGkJeWltTQnBPHBBGGQ4CBBEHBgsKD1YSSRwZsIxfEggHUk1QAqDeAkxDDykaERsGAUpXRPenS1BGTgJdTUJbSa/IHxoOURcQAgIEXUxDU05CVjpIHlZaW1VTQw9PTR5NSRULEQZRVUw/SA0dHh0GUQEQV1dZBgQGExpRVRVbWRUZDk1ZUX1dWVxCSU1QAgwcHQoQQw0dDhxBSXYDBxwAXFBKVldfW1lXGlxfU1tbLlAeEkJEBBEXExcaCh1bFxdLGBWg0kAQCgAGR0MRos4eTVRbf6/aBg4KU+6IRBIBRUNeQwewzhoMQE5TSV1TQRsfAQAbWVEmUFBJXF5DHVxLFhJPCA9GSUJTSVtQJwYSGxsLSE5FSQgGHEBXREBPSVsJQxcKHwtbF045BAYNBw8eElFZBBMWCA0SGwsKD1YyWlhNRRoFCQoHR1VFT1RCXFlLHjEUR00TAUJCVUBCAgQBQ1kITR0D7s0ESVVRQgEQU/GbBkNIQzAJBhoNVA1JHhsAEg0AH1MYSU1QBaDSGxsUD1ZLWV9RRQADAh8EWjVDUllAX1RJHU4UFkMYUVlLQFcUUUM0BAIHGhwcD0BLDAoMHkhGQksUURpQFRoDCkxDDzwGAgEXUQEQU11ZGQUbDwIHCh1bFzdYXEFVRBgKAx4CXE9FUFZDWFskUEBLGx0MA0hARFtTGENIGkEAFa3YQE5TWV1PUU7xnV8UUUMhGwoHGxcYDRkdCA5DQhkdUhwUR0MWosIHGgNbF05bW11VXhwAHQAEP1BBW1BDVV5JDxEURxRBB1RCVRAMSScXABcGHQtbAU4ODgAOFllASRAMEEMGGBMWTVRbfQMABRtBXw9RX11EDwgcABcWHExDdl1eRVlURR0KBx4CXE9FUFFKW1wkUEBLGx0MA0hARFtTGENIGkEAFa3YQE5TWVxPUU7xnV8UUUM3EhkHChweSBis+k8WB05TEABURFBcQ09RC63YWRkESVVBQR0ABh8HWUxAUjdCXFRKHVZZW00eDgFJEkZPGwRQW0E1Cg8NWB4MSUNBFEhdXVdCGRhQWxhRGxcJSE5TST8MGkNGEh4UCA4dEwcaAQ8NSB9LUTRSRAMEBwYAXFVeVVRdWF9KFVleNhJPUV1AX0JTGRUbBBBRVRVbXhaqygJBSR8GHBBVqMwfQ1lRIwcS7t8KGAZDOO6ESvGAGBKxyAQaTya6jBZLR00HsIxGRV8UUUNAUVFFQl9LAF5dP15QSR4CCgIGSRwPPB4=";
+const GEOJSON = decodeData(GEOJSON_ENC);
+// Külső fájlból is betöltheted: állítsd be az URL-t (különben a fenti adat lesz használva)
+const GEOJSON_URL = "";
+// ================================================
+
+const map = L.map('map', { zoomControl:false }).setView([47.7111, 17.67305], 15);
+L.control.zoom({ position:'bottomright' }).addTo(map);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom:19, attribution:'© OpenStreetMap'
+}).addTo(map);
+
+const $ = id => document.getElementById(id);
+let data = GEOJSON, markers = L.layerGroup().addTo(map), routeLine = null, latest = null, me = null, meMarker = null, first = true;
+
+// Idő: mindig Győr (Europe/Budapest) helyi ideje szerint, "YYYY-MM-DDTHH:MM:SS" szövegként összehasonlítva
+const TZ = 'Europe/Budapest';
+// Központi időforrás: a kliens órája helyett külső időszolgáltatásoktól kérjük az időt (a leggyorsabb válasz nyer),
+// és az eltérést (offset) eltároljuk. A győri helyi időt ebből számoljuk.
+let clockOffset = 0, clockSynced = false;
+const nowMs = () => Date.now() + clockOffset;
+function fetchTimeFrom(url, parse){
+  const ac = new AbortController(), t = setTimeout(() => ac.abort(), 4000), t0 = Date.now();
+  return fetch(url, { signal:ac.signal, cache:'no-store' })
+    .then(r => { if (!r.ok) throw new Error('http'); return parse(r); })
+    .then(serverMs => { const t1 = Date.now(); if (!isFinite(serverMs)) throw new Error('bad'); return serverMs - (t0 + t1) / 2; })
+    .finally(() => clearTimeout(t));
+}
+async function syncTime(){
+  try {
+    clockOffset = await Promise.any([
+      fetchTimeFrom('https://worldtimeapi.org/api/timezone/Etc/UTC', async r => (await r.json()).unixtime * 1000),
+      fetchTimeFrom('https://timeapi.io/api/Time/current/zone?timeZone=UTC', async r => Date.parse((await r.json()).dateTime.slice(0,19) + 'Z')),
+      fetchTimeFrom('https://www.cloudflare.com/cdn-cgi/trace', async r => parseFloat(((await r.text()).match(/^ts=(.+)$/m) || [])[1]) * 1000)
+    ]);
+    clockSynced = true;
+  } catch (e) { /* ha egyik forrás sem érhető el, az utolsó ismert eltérést (vagy a kliens óráját) használjuk */ }
+}
+const HU_MONTHS = ['Január','Február','Március','Április','Május','Június','Július','Augusztus','Szeptember','Október','November','December'];
+function budapestWall(d){
+  const o = {}; new Intl.DateTimeFormat('en-GB', { timeZone:TZ, hourCycle:'h23', year:'numeric', month:'2-digit',
+    day:'2-digit', hour:'2-digit', minute:'2-digit', second:'2-digit' }).formatToParts(d).forEach(p => o[p.type] = p.value);
+  return `${o.year}-${o.month}-${o.day}T${o.hour}:${o.minute}:${o.second}`;
+}
+// A geojson "dátum" értéke helyi (győri) idő; ha időzóna-jelölést (Z / +01:00) tartalmaz, átváltjuk győri időre
+function dkey(s){
+  s = String(s).trim().replace(' ', 'T');
+  if (/(Z|[+-]\d\d:?\d\d)$/.test(s)) return budapestWall(new Date(s));
+  if (s.length === 10) s += 'T00:00:00';
+  if (s.length === 16) s += ':00';
+  return s.slice(0, 19);
+}
+// ?szam=12 → a 12-es pont ideje számít "mostnak": ő a csillag, és minden korábbi pont látszik
+const SZAM = (() => { const v = new URLSearchParams(location.search).get('szam'); return v !== null && v.trim() !== '' && !isNaN(v) ? parseInt(v, 10) : null; })();
+// ?szam= módban nincs útvonaltervezés: a gomb helyén ünnepi dísz látszik
+if (SZAM !== null) { document.getElementById('go').hidden = true; document.getElementById('gift').hidden = false; }
+
+// A pontokat úgy toljuk szét, hogy ne takarják egymást 10%-nál jobban (minden módban)
+const MAX_OVERLAP = 0.1;
+const leaders = L.layerGroup().addTo(map);
+let spreadItems = [];
+const needCache = {};
+function overlapFrac(d, r1, r2){            // átfedő terület / a kisebb kör területe
+  const a = Math.min(r1, r2), b = Math.max(r1, r2);
+  if (d >= a + b) return 0;
+  if (d <= b - a) return 1;
+  const A = a*a*Math.acos((d*d + a*a - b*b) / (2*d*a)) + b*b*Math.acos((d*d + b*b - a*a) / (2*d*b))
+          - 0.5*Math.sqrt((-d+a+b) * (d+a-b) * (d-a+b) * (d+a+b));
+  return A / (Math.PI * a * a);
+}
+function minDist(r1, r2){                    // legkisebb középpont-távolság, ahol az átfedés még ≤ MAX_OVERLAP
+  const key = r1 + '_' + r2;
+  if (needCache[key]) return needCache[key];
+  let lo = Math.abs(r1 - r2), hi = r1 + r2;
+  for (let i = 0; i < 30; i++) { const mid = (lo + hi) / 2; if (overlapFrac(mid, r1, r2) > MAX_OVERLAP) lo = mid; else hi = mid; }
+  return needCache[key] = hi;
+}
+function spread(){
+  leaders.clearLayers();
+  const n = spreadItems.length; if (!n) return;
+  const o = spreadItems.map(it => map.latLngToLayerPoint(it.ll));
+  const q = o.map(p => ({ x:p.x, y:p.y }));
+  for (let k = 0; k < 150; k++) {
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      const dx = q[j].x - q[i].x, dy = q[j].y - q[i].y, d = Math.hypot(dx, dy);
+      const need = minDist(spreadItems[i].r, spreadItems[j].r) * 1.02;
+      if (d >= need) continue;
+      let ux, uy;
+      if (d < 0.01) { const a = (i * 7 + j) * 2.399; ux = Math.cos(a); uy = Math.sin(a); } else { ux = dx / d; uy = dy / d; }
+      const push = (need - d) / 2;
+      q[i].x -= ux * push; q[i].y -= uy * push; q[j].x += ux * push; q[j].y += uy * push;
+    }
+    if (k < 110) for (let i = 0; i < n; i++) { q[i].x += (o[i].x - q[i].x) * 0.03; q[i].y += (o[i].y - q[i].y) * 0.03; }
+  }
+  spreadItems.forEach((it, i) => {
+    const ll = map.layerPointToLatLng(L.point(q[i].x, q[i].y));
+    it.m.setLatLng(ll);
+    if (Math.hypot(q[i].x - o[i].x, q[i].y - o[i].y) > 3)   // vékony vezetővonal az eredeti helyhez
+      L.polyline([it.ll, ll], { color:'#d4af37', weight:2, opacity:.9, interactive:false }).addTo(leaders);
+  });
+}
+map.on('zoomend', spread);
+
+function render(){
+  spreadItems = [];
+  markers.clearLayers();
+  const pts = data.features.filter(f => f.geometry && f.geometry.type === 'Point');
+  const forced = SZAM === null ? null : pts.find(f => f.properties['szám'] === SZAM) || null;
+  const now = forced ? dkey(forced.properties['dátum']) : budapestWall(new Date(nowMs()));
+  const vis = pts
+    .filter(f => dkey(f.properties['dátum']) <= now);   // a geojson-beli sorrend megmarad
+  // A legutolsó pont a legkésőbbi dátumú (azonos dátumnál a listában később szereplő)
+  const newest = forced || vis.reduce((a, f) => (!a || dkey(f.properties['dátum']) >= dkey(a.properties['dátum'])) ? f : a, null);
+
+  vis.forEach((f, i) => {
+    const [lng, lat] = f.geometry.coordinates, p = f.properties;
+    const isLatest = f === newest;
+    const icon = isLatest
+      ? L.divIcon({ className:'', iconSize:[56,56], iconAnchor:[28,28],
+          html:`<div class="star"><svg viewBox="0 0 24 24"><path fill="#d4af37" stroke="#b3202a" stroke-width="1" d="M12 1.5l3.1 6.6 7.2.9-5.3 5 1.4 7.1L12 17.6 5.6 21.1 7 14l-5.3-5 7.2-.9z"/></svg><span>${p['szám']}</span></div>` })
+      : L.divIcon({ className:'', iconSize:[30,30], iconAnchor:[15,15],
+          html:`<div class="pt" style="width:30px;height:30px">${p['szám']}</div>` });
+    const m = L.marker([lat, lng], { icon, zIndexOffset: i * 10000 })
+      .bindPopup(`<b>${p['szám']}</b><br>${p['cím']}`).addTo(markers);
+    spreadItems.push({ m, ll:[lat, lng], r: isLatest ? 28 : 15 });
+  });
+
+  const changed = !latest || !newest || latest !== newest;
+  latest = newest;
+  if (newest) {
+    const p = newest.properties;
+    $('num').textContent = p['szám'];
+    $('addr').textContent = p['cím'];
+    const k = dkey(p['dátum']);
+    $('date').textContent = HU_MONTHS[parseInt(k.slice(5,7),10)-1] + ' ' + parseInt(k.slice(8,10),10) + '.';
+    if (changed) { $('meta').textContent = ''; if (routeLine) { map.removeLayer(routeLine); routeLine = null; } }
+    $('go').disabled = false;
+    if (first) {
+      first = false;
+      const [lng, lat] = newest.geometry.coordinates;
+      map.setView([lat, lng], 15);
+    }
+  } else {
+    $('num').textContent = '–'; $('addr').textContent = 'Nincs megjeleníthető pont';
+    $('date').textContent = ''; $('meta').textContent = ''; $('go').disabled = true;
+  }
+  spread();
+}
+
+// A helyzetet csak a "Vezess oda" gomb megnyomásakor kérjük le (betöltéskor nem)
+function setMe(lat, lng){
+  me = [lat, lng];
+  if (!meMarker) meMarker = L.marker(me, { icon:L.divIcon({className:'', html:'<div class="me"></div>', iconSize:[16,16], iconAnchor:[8,8]}), interactive:false, zIndexOffset:-100 }).addTo(map);
+  else meMarker.setLatLng(me);
+}
+
+function getPosition(){
+  return new Promise((res, rej) => {
+    navigator.geolocation.getCurrentPosition(
+      p => { setMe(p.coords.latitude, p.coords.longitude); res(me); },
+      rej, { enableHighAccuracy:true, timeout:10000, maximumAge:0 });
+  });
+}
+
+// Ha a helyzet nem kérhető le (pl. Messenger/Facebook beépített böngészője), felkínáljuk a külső böngészőt
+// Beépített (app-)böngésző felismerése: Facebook, Messenger, Instagram
+const IN_APP = /FBAN|FBAV|FB_IAB|FBIOS|FB4A|Messenger|Instagram/i.test(navigator.userAgent);
+
+function showFallback(){
+  if (SZAM !== null) return;
+  const fb = $('fb'), url = location.href, ua = navigator.userAgent;
+  const android = /Android/i.test(ua), ios = /iPhone|iPad|iPod/i.test(ua);
+  if (!IN_APP) {
+    // Normál böngésző: nincs külső böngészős javaslat, csak a helyzet bekapcsolására kérünk
+    fb.innerHTML = '<b>Nem sikerült lekérni a helyzetedet.</b> Kapcsold be a GPS-t (helymeghatározást), engedélyezd a helyhozzáférést ennél az oldalnál, majd próbáld újra.';
+    fb.hidden = false;
+    return;
+  }
+  fb.innerHTML = '<b>Nem sikerült lekérni a helyzetedet.</b> Ez gyakori beépített böngészőben (pl. Facebook). Próbáld meg külső böngészőben:'
+    + '<br><button id="fbOpen">Megnyitás böngészőben</button>'
+    + (ios ? '<br>Vagy: ⋯ menü → „Megnyitás Safariban”.' : '');
+  fb.hidden = false;
+  $('fbOpen').onclick = () => {
+    if (android) {
+      const u = new URL(url), scheme = u.protocol.replace(':','');
+      location.href = `intent://${u.host}${u.pathname}${u.search}#Intent;scheme=${scheme};action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;S.browser_fallback_url=${encodeURIComponent(url)};end`;
+    } else {
+      window.open(url, '_blank');
+    }
+  };
+}
+
+$('go').addEventListener('click', async () => {
+  if (!latest) return;
+  const btn = $('go'); btn.disabled = true; btn.textContent = '…';
+  let geoFail = false;
+  try {
+    let tm;
+    const from = await Promise.race([
+      getPosition(),
+      new Promise((_, rej) => { tm = setTimeout(() => rej(new Error('timeout')), 10000); })
+    ]).catch(e => { geoFail = true; throw e; }).finally(() => clearTimeout(tm));
+    $('fb').hidden = true;
+    const [dLng, dLat] = latest.geometry.coordinates;
+    const url = `https://routing.openstreetmap.de/routed-foot/route/v1/foot/${from[1]},${from[0]};${dLng},${dLat}?overview=full&geometries=geojson`;
+    const r = await (await fetch(url)).json();
+    if (!r.routes || !r.routes.length) throw new Error('no route');
+    const route = r.routes[0];
+    if (routeLine) map.removeLayer(routeLine);
+    routeLine = L.geoJSON(route.geometry, { style:{ color:'#b3202a', weight:6, opacity:.9, dashArray:'2 10', lineCap:'round' } }).addTo(map);
+    map.fitBounds(routeLine.getBounds(), { paddingTopLeft:[20,110], paddingBottomRight:[20,20] });
+    const km = route.distance/1000, min = Math.round(route.duration/60);
+    $('meta').textContent = `Gyalog: ${km < 1 ? Math.round(route.distance)+' m' : km.toFixed(1)+' km'} · ~${min} perc`;
+  } catch (e) {
+    if (geoFail) { $('meta').textContent = ''; showFallback(); }
+    else $('meta').textContent = 'Nem sikerült útvonalat tervezni (hálózati hiba vagy nincs útvonal).';
+  }
+  btn.disabled = false; btn.textContent = 'Vezess oda';
+});
+
+// Fényfüzér
+(function(){
+  const cols=['#e0213d','#ffd23f','#2aa24b','#3fa7ff','#ff8a1f'], box=document.getElementById('lights');
+  const n=Math.max(8,Math.floor(innerWidth/30));
+  for(let i=0;i<n;i++){const b=document.createElement('span');b.className='bulb';
+    const c=cols[i%cols.length];b.style.background=c;b.style.boxShadow='0 0 10px 3px '+c;
+    b.style.animationDelay=(i%5)*0.3+'s';box.appendChild(b);}
+})();
+// Hóesés
+(function(){
+  const cv=document.getElementById('snow'),ctx=cv.getContext('2d');let W,H,fl=[];
+  function size(){const d=devicePixelRatio||1;W=cv.width=innerWidth*d;H=cv.height=innerHeight*d;fl=[];
+    for(let i=0;i<70;i++)fl.push({x:Math.random()*W,y:Math.random()*H,r:(1+Math.random()*3)*d,v:(.4+Math.random()*1.1)*d,p:Math.random()*6});}
+  size();addEventListener('resize',size);
+  (function f(t){ctx.clearRect(0,0,W,H);ctx.fillStyle='rgba(255,255,255,.9)';
+    for(const s of fl){s.y+=s.v;s.x+=Math.sin(t/1200+s.p)*.5;if(s.y>H){s.y=-5;s.x=Math.random()*W;}
+      ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,6.283);ctx.fill();}
+    requestAnimationFrame(f);})(0);
+})();
+
+(async function init(){
+  if (GEOJSON_URL) {
+    try { data = await (await fetch(GEOJSON_URL)).json(); } catch(e) {}
+  }
+  await syncTime();
+  render();
+  setInterval(syncTime, 300000);   // 5 percenként újraszinkronizál
+  setInterval(render, 30000); // időalapú frissítés
+})();
+</script>
+</body>
+</html>
