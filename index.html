@@ -230,23 +230,18 @@ function render(){
   spread();
 }
 
-function startLocation(){
-  setTimeout(() => { if (!me) showFallback(); }, 10000);
-  if (!navigator.geolocation) return;
-  navigator.geolocation.watchPosition(pos => {
-    me = [pos.coords.latitude, pos.coords.longitude];
-    $('fb').hidden = true;
-    if (!meMarker) meMarker = L.marker(me, { icon:L.divIcon({className:'', html:'<div class="me"></div>', iconSize:[16,16], iconAnchor:[8,8]}), interactive:false, zIndexOffset:-100 }).addTo(map);
-    else meMarker.setLatLng(me);
-  }, () => { if (!me) showFallback(); }, { enableHighAccuracy:true, maximumAge:5000 });
+// A helyzetet csak a "Vezess oda" gomb megnyomásakor kérjük le (betöltéskor nem)
+function setMe(lat, lng){
+  me = [lat, lng];
+  if (!meMarker) meMarker = L.marker(me, { icon:L.divIcon({className:'', html:'<div class="me"></div>', iconSize:[16,16], iconAnchor:[8,8]}), interactive:false, zIndexOffset:-100 }).addTo(map);
+  else meMarker.setLatLng(me);
 }
 
 function getPosition(){
   return new Promise((res, rej) => {
-    if (me) return res(me);
     navigator.geolocation.getCurrentPosition(
-      p => { me = [p.coords.latitude, p.coords.longitude]; res(me); },
-      rej, { enableHighAccuracy:true, timeout:10000 });
+      p => { setMe(p.coords.latitude, p.coords.longitude); res(me); },
+      rej, { enableHighAccuracy:true, timeout:10000, maximumAge:0 });
   });
 }
 
@@ -332,7 +327,6 @@ $('go').addEventListener('click', async () => {
   }
   await syncTime();
   render();
-  startLocation();
   setInterval(syncTime, 300000);   // 5 percenként újraszinkronizál
   setInterval(render, 30000); // időalapú frissítés
 })();
